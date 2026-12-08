@@ -18,7 +18,7 @@ use language::{Anchor, Buffer, CharScopeContext, CodeLabel, TextBufferSnapshot, 
 use menu::{Confirm, SelectNext, SelectPrevious};
 use project::{
     CompletionDisplayOptions, CompletionResponse,
-    debugger::session::{CompletionsQuery, OutputToken, Session},
+    debugger::session::{CompletionsQuery, OutputToken, Session, SessionEvent},
     lsp_store::CompletionDocumentation,
     search_history::{SearchHistory, SearchHistoryCursor},
 };
@@ -104,6 +104,11 @@ impl Console {
 
         let _subscriptions = vec![
             cx.subscribe(&stack_frame_list, Self::handle_stack_frame_list_events),
+            cx.subscribe(&session, |_, _, event, cx| {
+                if let SessionEvent::ConsoleOutput = event {
+                    cx.notify();
+                }
+            }),
             cx.on_focus(&focus_handle, window, |console, window, cx| {
                 if console.is_running(cx) {
                     console.query_bar.focus_handle(cx).focus(window, cx);

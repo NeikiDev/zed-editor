@@ -160,6 +160,69 @@ async fn test_handle_output_event(executor: BackgroundExecutor, cx: &mut TestApp
 }
 
 #[gpui::test]
+async fn test_output_is_shown_while_running(executor: BackgroundExecutor, cx: &mut TestAppContext) {
+    init_test(cx);
+
+    let fs = FakeFs::new(executor.clone());
+
+    fs.insert_tree(
+        path!("/project"),
+        json!({
+            "main.rs": "First line\nSecond line\nThird line\nFourth line",
+        }),
+    )
+    .await;
+
+    let project = Project::test(fs, [path!("/project").as_ref()], cx).await;
+    let workspace = init_test_workspace(&project, cx).await;
+    let cx = &mut VisualTestContext::from_window(*workspace, cx);
+    workspace
+        .update(cx, |workspace, window, cx| {
+            workspace.focus_panel::<DebugPanel>(window, cx);
+        })
+        .unwrap();
+
+    let session = start_debug_session(&workspace, cx, |_| {}).unwrap();
+    let client = session.read_with(cx, |session, _| session.adapter_client().unwrap());
+
+    cx.run_until_parked();
+
+    let console = active_debug_session_panel(workspace, cx).read_with(cx, |item, cx| {
+        item.running_state().read(cx).console().clone()
+    });
+
+    for (output, expected_text) in [
+        ("First output line", "First output line\n"),
+        (
+            "Second output line",
+            "First output line\nSecond output line\n",
+        ),
+    ] {
+        client
+            .fake_event(dap::messages::Events::Output(dap::OutputEvent {
+                category: Some(dap::OutputEventCategory::Stdout),
+                output: output.to_string(),
+                data: None,
+                variables_reference: None,
+                source: None,
+                line: None,
+                column: None,
+                group: None,
+                location_reference: None,
+            }))
+            .await;
+
+        // No window refresh or focus change here: the output event alone has to
+        // make the console pull the new output.
+        cx.run_until_parked();
+
+        console.read_with(cx, |console, cx| {
+            assert_eq!(expected_text, console.editor().read(cx).text(cx).as_str());
+        });
+    }
+}
+
+#[gpui::test]
 async fn test_escape_code_processing(executor: BackgroundExecutor, cx: &mut TestAppContext) {
     init_test(cx);
 

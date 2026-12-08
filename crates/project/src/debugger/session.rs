@@ -1589,6 +1589,7 @@ impl Session {
                 }
 
                 self.push_output(event);
+                cx.emit(SessionEvent::ConsoleOutput);
                 cx.notify();
             }
             Events::Breakpoint(event) => self.breakpoint_store.update(cx, |store, _| {
